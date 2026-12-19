@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Internal Domain Multimodal Search</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 2rem;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 820px;
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 0.25rem;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+    .search-box {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 0.85rem 1rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+    }
+    input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+    button {
+      padding: 0 1.5rem;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    button:hover {
+      background: var(--accent-hover);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .steps-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 0.5rem;
+    }
+    .step-item {
+      font-family: monospace;
+      font-size: 0.85rem;
+      background: #0f172a;
+      padding: 0.4rem 0.6rem;
+      border-radius: 4px;
+      margin-bottom: 0.4rem;
+      color: #38bdf8;
+    }
+    .answer-content {
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+    }
+    .media-item {
+      min-width: 0;
+      margin: 0;
+    }
+    .media-item img,
+    .media-item video {
+      display: block;
+      width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      background: var(--bg);
+      border-radius: 6px;
+    }
+    .media-caption {
+      margin-top: 0.5rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    .document-item + .document-item {
+      margin-top: 1.25rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border);
+    }
+    .document-preview {
+      display: block;
+      width: 100%;
+      height: 480px;
+      margin-top: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: white;
+    }
+    .document-link {
+      display: inline-block;
+      margin-top: 0.5rem;
+      color: #93c5fd;
+    }
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Domain Multimodal Knowledge Agent</h1>
+    <div class="subtitle">Searches local documents, images, videos, and whitelisted internal sites.</div>
+
+    <form class="search-box" id="searchForm">
+      <input type="text" id="queryInput" placeholder="e.g., Find the server diagram image or check the deployment video for port numbers..." required />
+      <button type="submit" id="submitBtn">Search</button>
+    </form>
+
+    <div id="loading" class="card hidden">Agent is scanning files and reasoning...</div>
+
+    <div id="stepsCard" class="card hidden">
+      <div class="steps-title">Agent Execution Trace</div>
+      <div id="stepsList"></div>
+    </div>
+
+    <div id="answerCard" class="card hidden">
+      <div class="steps-title">Result</div>
+      <div id="answerContent" class="answer-content"></div>
+    </div>
+
+    <div id="imagesCard" class="card hidden">
+      <div class="steps-title">Section 1: Matching Images</div>
+      <div id="imagesList" class="media-grid"></div>
+    </div>
+
+    <div id="moviesCard" class="card hidden">
+      <div class="steps-title">Section 2: Matching Movies</div>
+      <div id="moviesList" class="media-grid"></div>
+    </div>
+
+    <div id="documentsCard" class="card hidden">
+      <div class="steps-title">Section 3: Matching Documents</div>
+      <div id="documentsList"></div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('searchForm');
+    const queryInput = document.getElementById('queryInput');
+    const submitBtn = document.getElementById('submitBtn');
+    const loading = document.getElementById('loading');
+    const stepsCard = document.getElementById('stepsCard');
+    const stepsList = document.getElementById('stepsList');
+    const answerCard = document.getElementById('answerCard');
+    const answerContent = document.getElementById('answerContent');
+    const imagesCard = document.getElementById('imagesCard');
+    const imagesList = document.getElementById('imagesList');
+    const moviesCard = document.getElementById('moviesCard');
+    const moviesList = document.getElementById('moviesList');
+    const documentsCard = document.getElementById('documentsCard');
+    const documentsList = document.getElementById('documentsList');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const query = queryInput.value.trim();
+      if (!query) return;
+
+      submitBtn.disabled = true;
+      loading.classList.remove('hidden');
+      stepsCard.classList.add('hidden');
+      answerCard.classList.add('hidden');
+      imagesCard.classList.add('hidden');
+      moviesCard.classList.add('hidden');
+      documentsCard.classList.add('hidden');
+      stepsList.innerHTML = '';
+      imagesList.innerHTML = '';
+      moviesList.innerHTML = '';
+      documentsList.innerHTML = '';
+
+      try {
+        const res = await fetch('/api/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query })
+        });
+        const data = await res.json();
+
+        if (data.error) {
+          throw new Error(data.error);
+        }
+
+        if (data.steps && data.steps.length > 0) {
+          data.steps.forEach(step => {
+            const div = document.createElement('div');
+            div.className = 'step-item';
+            div.textContent = `→ ${step.tool}(${JSON.stringify(step.args || {})})`;
+            stepsList.appendChild(div);
+          });
+          stepsCard.classList.remove('hidden');
+        }
+
+        answerContent.textContent = data.answer;
+        answerCard.classList.remove('hidden');
+
+        (data.images || []).forEach(image => {
+          const figure = document.createElement('figure');
+          figure.className = 'media-item';
+          const element = document.createElement('img');
+          element.src = `/api/local-media?path=${encodeURIComponent(image.relativePath)}`;
+          element.alt = image.relativePath;
+          element.loading = 'lazy';
+          const caption = document.createElement('figcaption');
+          caption.className = 'media-caption';
+          caption.textContent = `${image.relativePath}\n${image.evidence}`;
+          figure.append(element, caption);
+          imagesList.appendChild(figure);
+        });
+        if (imagesList.childElementCount > 0) {
+          imagesCard.classList.remove('hidden');
+        }
+
+        (data.movies || []).forEach(movie => {
+          const figure = document.createElement('figure');
+          figure.className = 'media-item';
+          const element = document.createElement('video');
+          element.src = `/api/local-media?path=${encodeURIComponent(movie.relativePath)}`;
+          element.controls = true;
+          element.preload = 'metadata';
+          const caption = document.createElement('figcaption');
+          caption.className = 'media-caption';
+          caption.textContent = `${movie.relativePath}\n${movie.evidence}`;
+          figure.append(element, caption);
+          moviesList.appendChild(figure);
+        });
+        if (moviesList.childElementCount > 0) {
+          moviesCard.classList.remove('hidden');
+        }
+
+        (data.documents || []).forEach(documentFile => {
+          const item = document.createElement('article');
+          item.className = 'document-item';
+          const caption = document.createElement('div');
+          caption.className = 'media-caption';
+          caption.textContent = `${documentFile.relativePath}\n${documentFile.evidence}`;
+          const previewUrl = `/api/local-document?path=${encodeURIComponent(documentFile.relativePath)}`;
+          const preview = document.createElement('iframe');
+          preview.className = 'document-preview';
+          preview.src = previewUrl;
+          preview.title = `Preview of ${documentFile.relativePath}`;
+          preview.loading = 'lazy';
+          const openLink = document.createElement('a');
+          openLink.className = 'document-link';
+          openLink.href = previewUrl;
+          openLink.target = '_blank';
+          openLink.rel = 'noopener noreferrer';
+          openLink.textContent = 'Open document in a new tab';
+          item.append(caption, preview, openLink);
+          documentsList.appendChild(item);
+        });
+        if (documentsList.childElementCount > 0) {
+          documentsCard.classList.remove('hidden');
+        }
+      } catch (err) {
+        answerContent.textContent = `Error: ${err.message}`;
+        answerCard.classList.remove('hidden');
+      } finally {
+        loading.classList.add('hidden');
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
